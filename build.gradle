@@ -262,9 +262,10 @@ if (!project.hasProperty('signingInMemoryKey')) {
 }
 
 mavenPublishing {
-    // Uploads to the Central Portal (https://central.sonatype.com). The bundle is
-    // only validated, never released automatically — release it by hand in the
-    // portal, or run `publishAndReleaseToMavenCentral` once that is trusted.
+    // Uploads to the Central Portal (https://central.sonatype.com). CI releases the
+    // bundle with `publishAndReleaseToMavenCentral` once the portal has validated
+    // it: a version on Central can never be removed or replaced, so pushing a
+    // release version is the decision.
     publishToMavenCentral()
     signAllPublications()
 

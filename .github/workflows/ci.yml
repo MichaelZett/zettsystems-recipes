@@ -3,15 +3,18 @@
 # decided by the version in gradle.properties, not by a separate trigger:
 #
 #   1.2.3-SNAPSHOT   build only
-#   1.2.3            build, upload to Maven Central, tag v1.2.3 and cut a
-#                    GitHub release with the CHANGELOG section as its notes
+#   1.2.3            build, publish to Maven Central and release it there, tag
+#                    v1.2.3, cut a GitHub release with the CHANGELOG section as
+#                    its notes, then bump master to 1.2.4-SNAPSHOT
 #
-# So a release is "drop the -SNAPSHOT and push to master". Snapshots are never
-# uploaded anywhere; use `./gradlew publishToMavenLocal` to consume them.
+# So a release is "rename '## Unreleased', drop the -SNAPSHOT and push to
+# master". Snapshots are never uploaded anywhere; use
+# `./gradlew publishToMavenLocal` to consume them.
 #
-# The upload only creates a deployment; releasing it stays a manual step in
-# https://central.sonatype.com/publishing/deployments. A version that is already
-# on Central is skipped, so re-running the workflow is harmless.
+# publishAndReleaseToMavenCentral waits for the portal's validation and releases
+# the deployment; a version on Central can never be removed or replaced, so
+# pushing a release version is the decision. A version that is already on
+# Central is skipped, so re-running the workflow is harmless.
 #
 # Required repository secrets:
 #   MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD  publisher token from the portal
@@ -171,7 +174,7 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
-        run: ./gradlew ${GRADLE_SWITCHES} publishToMavenCentral
+        run: ./gradlew ${GRADLE_SWITCHES} publishAndReleaseToMavenCentral
 
       - name: tag-release
         env:
@@ -216,3 +219,28 @@ jobs:
             exit 1
           fi
           gh release create "v${VERSION}" --title "${VERSION}" --notes-file "${NOTES}" --verify-tag
+
+      - name: bump-to-next-snapshot
+        # Next patch SNAPSHOT plus an empty '## Unreleased' section, so master never
+        # stays on a published version. Skipped when master has moved on since the
+        # release commit, e.g. on a re-run after a manual bump.
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          git fetch origin master
+          if [ "$(git rev-parse origin/master)" != "${GITHUB_SHA}" ]; then
+            echo "::notice::master has moved on since the release commit - no bump."
+            exit 0
+          fi
+          if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected version format for the bump: ${VERSION}"
+            exit 1
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION}"
+          NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))-SNAPSHOT"
+          sed -i "s/^version=.*/version=${NEXT}/" gradle.properties
+          sed -i "0,/^## ${VERSION//./\\.}\( \|$\)/s//## Unreleased\n\n&/" CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bump version to ${NEXT} [skip ci]"
+          git push origin HEAD:master

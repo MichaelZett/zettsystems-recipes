@@ -29,7 +29,7 @@ import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
 
 /**
- * Replaces {@code Math.abs(x) % n} with {@code Math.floorMod(x, n)}.
+ * Replaces {@code Math.abs(x) % n} and {@code Math.abs(x % n)} with {@code Math.floorMod(x, n)}.
  */
 public class UseFloorMod extends Recipe {
     private static final MethodMatcher MATH_ABS_INT = new MethodMatcher("java.lang.Math abs(int)");
@@ -44,7 +44,7 @@ public class UseFloorMod extends Recipe {
     @Override
     public String getDisplayName() {
         //language=markdown
-        return "Use `Math.floorMod(x, n)` instead of `Math.abs(x) % n`";
+        return "Use `Math.floorMod(x, n)` instead of `Math.abs(x) % n` or `Math.abs(x % n)`";
     }
 
     @Override
@@ -52,9 +52,12 @@ public class UseFloorMod extends Recipe {
         //language=markdown
         return "`Math.abs(x) % n` is the usual way to derive a bucket index from a hash code, and it is wrong: "
                 + "`Math.abs(Integer.MIN_VALUE)` overflows back to `Integer.MIN_VALUE`, so the expression can still "
-                + "return a negative index. `Math.floorMod(x, n)` is non-negative for every input. Note that the two "
-                + "differ for negative `x` in general — `Math.abs(-7) % 3` is `1`, `Math.floorMod(-7, 3)` is `2` — so "
-                + "this recipe is a fix, not a pure refactoring. Apply it where the intent is a bucket index.";
+                + "return a negative index. `Math.abs(x % n)` avoids the overflow but folds negative input onto "
+                + "the positive range instead of wrapping it. `Math.floorMod(x, n)` is non-negative for every input "
+                + "and a positive `n`. Note that the forms differ for negative `x` — `Math.abs(-7) % 3` and "
+                + "`Math.abs(-7 % 3)` are `1`, `Math.floorMod(-7, 3)` is `2` — so this recipe is a fix, not a pure "
+                + "refactoring. Apply it where the intent is a bucket index. A `long` dividend with an `int` divisor "
+                + "is left alone, because `Math.floorMod(long, int)` returns an `int`.";
     }
 
     @Override
@@ -64,26 +67,45 @@ public class UseFloorMod extends Recipe {
         return Preconditions.check(usesMathAbs, new JavaVisitor<ExecutionContext>() {
             private final JavaTemplate floorMod = JavaTemplate.builder("Math.floorMod(#{any()}, #{any()})").build();
 
+            // Math.abs(x) % n
             @Override
             public J visitBinary(J.Binary binary, ExecutionContext ctx) {
-                Expression dividend = integralAbsArgument(binary);
-                if (dividend != null && isIntegral(binary.getRight().getType())) {
-                    return floorMod.apply(getCursor(), binary.getCoordinates().replace(),
-                            dividend, binary.getRight());
+                if (binary.getOperator() == J.Binary.Type.Modulo
+                        && binary.getLeft() instanceof J.MethodInvocation abs
+                        && isMathAbs(abs)) {
+                    Expression dividend = abs.getArguments().get(0);
+                    if (isReplaceable(dividend, binary.getRight())) {
+                        return floorMod.apply(getCursor(), binary.getCoordinates().replace(),
+                                dividend, binary.getRight());
+                    }
                 }
                 return super.visitBinary(binary, ctx);
             }
 
-            // Returns the argument of the Math.abs(...) on the left-hand side of a modulo,
-            // or null if this binary is not Math.abs(integral) % integral.
-            private @Nullable Expression integralAbsArgument(J.Binary binary) {
-                if (binary.getOperator() != J.Binary.Type.Modulo
-                        || !(binary.getLeft() instanceof J.MethodInvocation abs)
-                        || !(MATH_ABS_INT.matches(abs) || MATH_ABS_LONG.matches(abs))) {
-                    return null;
+            // Math.abs(x % n)
+            @Override
+            public J visitMethodInvocation(J.MethodInvocation method, ExecutionContext ctx) {
+                if (isMathAbs(method)
+                        && method.getArguments().get(0) instanceof J.Binary modulo
+                        && modulo.getOperator() == J.Binary.Type.Modulo
+                        && isReplaceable(modulo.getLeft(), modulo.getRight())) {
+                    return floorMod.apply(getCursor(), method.getCoordinates().replace(),
+                            modulo.getLeft(), modulo.getRight());
                 }
-                Expression argument = abs.getArguments().get(0);
-                return isIntegral(argument.getType()) ? argument : null;
+                return super.visitMethodInvocation(method, ctx);
+            }
+
+            private boolean isMathAbs(J.MethodInvocation method) {
+                return MATH_ABS_INT.matches(method) || MATH_ABS_LONG.matches(method);
+            }
+
+            // Both operands integral, and the result keeps the type of the original expression:
+            // Math.floorMod(long, int) returns int where `long % int` is a long.
+            private boolean isReplaceable(Expression dividend, Expression divisor) {
+                JavaType dividendType = dividend.getType();
+                JavaType divisorType = divisor.getType();
+                return isIntegral(dividendType) && isIntegral(divisorType)
+                        && (dividendType != JavaType.Primitive.Long || divisorType == JavaType.Primitive.Long);
             }
 
             private boolean isIntegral(@Nullable JavaType type) {

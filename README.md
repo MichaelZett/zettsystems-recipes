@@ -19,6 +19,9 @@ A small set of [OpenRewrite](https://docs.openrewrite.org/) recipes for cleanups
 
 -return Math.abs(key.hashCode()) % buckets;
 +return Math.floorMod(key.hashCode(), buckets);
+
+-return Math.max(0, Math.min(100, percent));
++return Math.clamp(percent, 0, 100);
 ```
 
 ## Recipes
@@ -28,24 +31,33 @@ A small set of [OpenRewrite](https://docs.openrewrite.org/) recipes for cleanups
 | `de.zettsystems.UseToList` | `collect(Collectors.toUnmodifiableList())` → `toList()` |
 | `de.zettsystems.UseLocaleWithCaseConversion` | `toLowerCase()` / `toUpperCase()` → the same with `Locale.ROOT` |
 | `de.zettsystems.FixAssertJThrowableInstanceOf` | a discarded `asInstanceOf(throwable(X.class))` → `isInstanceOf(X.class)` |
-| `de.zettsystems.ZettSystemsRecipes` | the three above in one go |
+| `de.zettsystems.UseMathClamp` | `Math.max(lo, Math.min(hi, v))` with literal bounds → `Math.clamp(v, lo, hi)` |
+| `de.zettsystems.ZettSystemsRecipes` | the four above in one go |
 | `de.zettsystems.UseToListTrue` | like `UseToList`, but converts `Collectors.toList()` too |
-| `de.zettsystems.UseFloorMod` | `Math.abs(x) % n` → `Math.floorMod(x, n)` |
+| `de.zettsystems.UseFloorMod` | `Math.abs(x) % n` and `Math.abs(x % n)` → `Math.floorMod(x, n)` |
 
-The first four are pure refactorings. The last two change behaviour and are therefore not part of
+The first five are pure refactorings. The last two change behaviour and are therefore not part of
 `ZettSystemsRecipes` — read the diff before committing:
 
 - **`UseToListTrue`** — `Collectors.toList()` returns a *modifiable* list, `Stream.toList()` does not. Code that
   mutates the result starts throwing `UnsupportedOperationException`. (`UseToList` also takes this as the option
   `alsoChangeCollectorsToList`, default `false`.)
-- **`UseFloorMod`** — the two expressions differ for negative input: `Math.abs(-7) % 3` is `1`, `Math.floorMod(-7, 3)`
-  is `2`. That is the point — `Math.abs(Integer.MIN_VALUE)` is still negative, so the old form can return a negative
-  bucket index — but it is a fix, not a refactoring.
+- **`UseFloorMod`** — the expressions differ for negative input: `Math.abs(-7) % 3` and `Math.abs(-7 % 3)` are `1`,
+  `Math.floorMod(-7, 3)` is `2`. That is the point — `Math.abs(Integer.MIN_VALUE)` is still negative, so the first form
+  can return a negative bucket index — but it is a fix, not a refactoring. A `long` dividend with an `int` divisor is
+  skipped, because `Math.floorMod(long, int)` returns an `int`.
+
+`UseMathClamp` also takes the option `alsoConstantFieldBounds` (default `false`), which accepts `static final` fields
+such as `MAX_ZOOM` as bounds. The recipe cannot compare their values, and `Math.clamp` throws an
+`IllegalArgumentException` when the lower bound is greater than the upper one, where the old expression quietly returned
+a bound. With the option set it is no longer a pure refactoring.
 
 ### What the pure refactorings guarantee
 
 `UseToList` only touches `toUnmodifiableList`, which has the same semantics as `Stream.toList()`; the now-unused
-`Collectors` import is removed. `UseLocaleWithCaseConversion` makes the conversion independent of the machine's
+`Collectors` import is removed. `UseMathClamp` only rewrites literal bounds with `lo <= hi`, where `Math.clamp` returns
+the same value for every input, skips expressions whose result type would change, and only runs on Java 21+ sources.
+`UseLocaleWithCaseConversion` makes the conversion independent of the machine's
 default locale, which is what almost every caller already assumed — use a specific locale where the result is shown
 to a person. `FixAssertJThrowableInstanceOf` only rewrites statements whose result is discarded, where the assertion
 never ran at all; a chained `asInstanceOf(...)` is left alone.
@@ -124,9 +136,10 @@ Runnable before/after demos: [`demo-maven/`](demo-maven/) and [`demo-gradle/`](d
 ## Background
 
 `UseToList` was written in 2023, when OpenRewrite's catalog did not cover that migration yet; the official set now has
-equivalents such as `org.openrewrite.java.migrate.util.UseStreamToListNotCollect`. The other recipes fill gaps that are
-still open: neither `rewrite-static-analysis` nor `rewrite-migrate-java` adds a locale to case conversions or knows
-about `Math.floorMod`, and the AssertJ fix cleans up after `org.openrewrite.java.testing.assertj.JUnitToAssertj`.
+equivalents such as `org.openrewrite.java.migrate.util.ReplaceStreamCollectWithToList`. The other recipes fill gaps that
+are still open: neither `rewrite-static-analysis` nor `rewrite-migrate-java` adds a locale to case conversions, knows
+about `Math.floorMod`, or turns nested `Math.max`/`Math.min` into `Math.clamp` (only Guava's `constrainToRange`), and
+the AssertJ fix cleans up after `org.openrewrite.java.testing.assertj.JUnitToAssertj`.
 
 ## Building from source
 

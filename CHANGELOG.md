@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## Unreleased
 
+### Added
+
+- `de.zettsystems.UseMathClamp` — `Math.max(lo, Math.min(hi, v))` and `Math.min(hi, Math.max(lo, v))`, in any argument
+  order, → `Math.clamp(v, lo, hi)` (Java 21+, Sonar `java:S6885`). By default only numeric literal bounds with
+  `lo <= hi` are rewritten, which keeps the result identical; the option `alsoConstantFieldBounds` accepts
+  `static final` fields as well. Part of `de.zettsystems.ZettSystemsRecipes`.
+- `de.zettsystems.UseFloorMod` also rewrites `Math.abs(x % n)` to `Math.floorMod(x, n)`.
+
+### Fixed
+
+- `de.zettsystems.UseFloorMod` no longer rewrites a `long` dividend with an `int` divisor: `Math.floorMod(long, int)`
+  returns an `int`, which changed the type of the expression.
+
 ## 1.0.0 - 2026-09-17
 
 ### Added

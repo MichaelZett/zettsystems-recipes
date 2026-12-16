@@ -192,4 +192,160 @@ class UseFloorModTest implements RewriteTest {
           )
         );
     }
+
+    @Test
+    void replacesAbsOfModuloOnInt() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  int bucket(String key, int buckets) {
+                      return Math.abs(key.hashCode() % buckets);
+                  }
+              }
+              """,
+            """
+              class Test {
+                  int bucket(String key, int buckets) {
+                      return Math.floorMod(key.hashCode(), buckets);
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void replacesAbsOfModuloOnLong() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  long bucket(long id, long buckets) {
+                      return Math.abs(id % buckets);
+                  }
+              }
+              """,
+            """
+              class Test {
+                  long bucket(long id, long buckets) {
+                      return Math.floorMod(id, buckets);
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void replacesAbsOfModuloInsideALargerExpression() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  String code(String name) {
+                      return "NU" + (Math.abs(name.hashCode() % 9000) + 1000);
+                  }
+              }
+              """,
+            """
+              class Test {
+                  String code(String name) {
+                      return "NU" + (Math.floorMod(name.hashCode(), 9000) + 1000);
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void keepsAbsOfAnOffsetModulo() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  String code(String name) {
+                      return "NU" + Math.abs(name.hashCode() % 9000 + 1000);
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void keepsAbsOfFloatingPointModulo() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  double wrap(double value, double period) {
+                      return Math.abs(value % period);
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void keepsLongDividendWithIntDivisor() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  long bucket(long id, int buckets) {
+                      return Math.abs(id) % buckets;
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void keepsAbsOfLongModuloIntDivisor() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  long bucket(long id, int buckets) {
+                      return Math.abs(id % buckets);
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
+    void replacesIntDividendWithLongDivisor() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  long bucket(int hash, long buckets) {
+                      return Math.abs(hash % buckets);
+                  }
+              }
+              """,
+            """
+              class Test {
+                  long bucket(int hash, long buckets) {
+                      return Math.floorMod(hash, buckets);
+                  }
+              }
+              """
+          )
+        );
+    }
 }

@@ -120,43 +120,62 @@ public class UseMathClamp extends Recipe {
     private record Bound(Expression expression, @Nullable BigDecimal value) {
     }
 
+    // The inner call of the nesting and the outer call's other argument, its bound.
+    private record Nesting(J.MethodInvocation inner, Expression outerBound) {
+    }
+
+    // The inner call's bound and the value it limits.
+    private record Limited(Bound bound, Expression value) {
+    }
+
     private @Nullable Clamp match(J.MethodInvocation outer) {
         boolean outerIsMax = MATH_MAX.matches(outer);
         if (!outerIsMax && !MATH_MIN.matches(outer)) {
             return null;
         }
-        MethodMatcher innerMatcher = outerIsMax ? MATH_MIN : MATH_MAX;
-        List<Expression> arguments = outer.getArguments();
-        J.MethodInvocation inner;
-        Expression outerBoundExpression;
-        if (isCall(arguments.get(1), innerMatcher)) {
-            inner = (J.MethodInvocation) arguments.get(1);
-            outerBoundExpression = arguments.get(0);
-        } else if (isCall(arguments.get(0), innerMatcher)) {
-            inner = (J.MethodInvocation) arguments.get(0);
-            outerBoundExpression = arguments.get(1);
-        } else {
+        Nesting nesting = nesting(outer.getArguments(), outerIsMax ? MATH_MIN : MATH_MAX);
+        if (nesting == null) {
             return null;
         }
-        Bound outerBound = bound(outerBoundExpression);
-        Bound first = bound(inner.getArguments().get(0));
-        Bound second = bound(inner.getArguments().get(1));
-        // Exactly one argument of the inner call must be a bound, the other is the value.
-        if (outerBound == null || (first == null) == (second == null)) {
+        Bound outerBound = bound(nesting.outerBound());
+        Limited limited = limited(nesting.inner());
+        if (outerBound == null || limited == null) {
             return null;
         }
-        Bound innerBound = first != null ? first : second;
-        Expression value = inner.getArguments().get(first != null ? 1 : 0);
-        Bound lower = outerIsMax ? outerBound : innerBound;
-        Bound upper = outerIsMax ? innerBound : outerBound;
+        return outerIsMax ? clamp(outerBound, limited.bound(), limited.value())
+                : clamp(limited.bound(), outerBound, limited.value());
+    }
+
+    private static @Nullable Clamp clamp(Bound lower, Bound upper, Expression value) {
         if (!isOrdered(lower, upper) || !keepsResultType(value, lower.expression(), upper.expression())) {
             return null;
         }
         return new Clamp(value, lower.expression(), upper.expression());
     }
 
-    private static boolean isCall(Expression expression, MethodMatcher matcher) {
-        return expression instanceof J.MethodInvocation invocation && matcher.matches(invocation);
+    private static @Nullable Nesting nesting(List<Expression> arguments, MethodMatcher innerMatcher) {
+        if (arguments.get(1) instanceof J.MethodInvocation inner && innerMatcher.matches(inner)) {
+            return new Nesting(inner, arguments.get(0));
+        }
+        if (arguments.get(0) instanceof J.MethodInvocation inner && innerMatcher.matches(inner)) {
+            return new Nesting(inner, arguments.get(1));
+        }
+        return null;
+    }
+
+    // Exactly one argument of the inner call must be a bound, the other is the value.
+    private @Nullable Limited limited(J.MethodInvocation inner) {
+        Expression first = inner.getArguments().get(0);
+        Expression second = inner.getArguments().get(1);
+        Bound firstBound = bound(first);
+        Bound secondBound = bound(second);
+        if (firstBound != null && secondBound == null) {
+            return new Limited(firstBound, second);
+        }
+        if (secondBound != null && firstBound == null) {
+            return new Limited(secondBound, first);
+        }
+        return null;
     }
 
     private @Nullable Bound bound(Expression expression) {
@@ -167,11 +186,8 @@ public class UseMathClamp extends Recipe {
         return alsoConstantFieldBounds && isConstantField(expression) ? new Bound(expression, null) : null;
     }
 
+    // OpenRewrite parses a negative number such as -5 as a single literal, not as a unary minus.
     private static @Nullable BigDecimal literalValue(Expression expression) {
-        if (expression instanceof J.Unary unary && unary.getOperator() == J.Unary.Type.Negative) {
-            BigDecimal operand = literalValue(unary.getExpression());
-            return operand == null ? null : operand.negate();
-        }
         if (expression instanceof J.Literal literal && literal.getValue() instanceof Number number) {
             return new BigDecimal(number.toString());
         }

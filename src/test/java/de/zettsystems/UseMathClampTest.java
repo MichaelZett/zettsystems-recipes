@@ -584,6 +584,22 @@ class UseMathClampTest implements RewriteTest {
     }
 
     @Test
+    void keepsAUnaryPlusBound() {
+        rewriteRun(
+          // language=java
+          java(
+            """
+              class Test {
+                  int limit(int v) {
+                      return Math.max(+0, Math.min(10, v));
+                  }
+              }
+              """
+          )
+        );
+    }
+
+    @Test
     void keepsMethodCallBoundsWhenEnabled() {
         rewriteRun(
           spec -> spec.recipe(new UseMathClamp(true)),

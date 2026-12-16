@@ -81,7 +81,7 @@ build using JDK 17 or newer.
         <dependency>
             <groupId>de.zettsystems</groupId>
             <artifactId>zettsystems-recipes</artifactId>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
         </dependency>
     </dependencies>
 </plugin>
@@ -104,7 +104,7 @@ repositories {
 }
 
 dependencies {
-    rewrite 'de.zettsystems:zettsystems-recipes:1.0.0'
+    rewrite 'de.zettsystems:zettsystems-recipes:1.1.0'
 }
 
 rewrite {

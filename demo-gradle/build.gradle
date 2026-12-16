@@ -18,7 +18,7 @@ dependencies {
 
     rewrite platform("org.openrewrite.recipe:rewrite-recipe-bom:3.37.0")
     rewrite 'org.openrewrite.recipe:rewrite-migrate-java'
-    rewrite 'de.zettsystems:zettsystems-recipes:1.0.0'
+    rewrite 'de.zettsystems:zettsystems-recipes:1.1.0'
 }
 
 rewrite {

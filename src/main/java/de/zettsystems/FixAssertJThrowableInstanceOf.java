@@ -42,6 +42,7 @@ public class FixAssertJThrowableInstanceOf extends Recipe {
      * Creates the recipe; it takes no options.
      */
     public FixAssertJThrowableInstanceOf() {
+        // No options: OpenRewrite instantiates the recipe through this constructor.
     }
 
     @Override

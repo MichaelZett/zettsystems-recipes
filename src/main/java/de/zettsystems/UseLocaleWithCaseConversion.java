@@ -40,6 +40,7 @@ public class UseLocaleWithCaseConversion extends Recipe {
      * Creates the recipe; it takes no options.
      */
     public UseLocaleWithCaseConversion() {
+        // No options: OpenRewrite instantiates the recipe through this constructor.
     }
 
     @Override

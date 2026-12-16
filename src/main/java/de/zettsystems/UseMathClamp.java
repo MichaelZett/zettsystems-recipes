@@ -195,8 +195,9 @@ public class UseMathClamp extends Recipe {
         return low == null || high == null || low.compareTo(high) <= 0;
     }
 
-    // Math.clamp(long, int, int) returns an int, where Math.max(int, Math.min(int, long)) is a long.
-    // Every other combination of numeric types resolves to an overload with the original result type.
+    // A long value between two int bounds is the one combination that changes the result type: the
+    // clamp overload for it returns an int, the nested max and min a long. Every other combination of
+    // numeric types resolves to an overload with the original result type.
     private static boolean keepsResultType(Expression value, Expression lower, Expression upper) {
         JavaType valueType = value.getType();
         JavaType lowerType = lower.getType();

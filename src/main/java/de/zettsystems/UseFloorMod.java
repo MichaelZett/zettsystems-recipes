@@ -39,6 +39,7 @@ public class UseFloorMod extends Recipe {
      * Creates the recipe; it takes no options.
      */
     public UseFloorMod() {
+        // No options: OpenRewrite instantiates the recipe through this constructor.
     }
 
     @Override
